@@ -223,15 +223,20 @@ def cue_key(cue):
     return cue.get("prompt") or cue["sfx"]
 
 
-def _peak_normalize(src, peak_db=-1.0):
-    """ElevenLabs sounds come out anywhere from -12 to -50 LUFS. Bring every sound to the same peak so the
-    per-cue gains in assemble.py mean something. Writes <src>.wav next to it, returns its file name."""
+def _peak_normalize(src, peak_db=-1.0, trim=True):
+    """ElevenLabs sounds come out anywhere from -12 to -50 LUFS and often start with silence (measured: up to
+    1.7 s). Bring every sound to the same peak so the per-cue gains in assemble.py mean something, and (trim=True)
+    cut the silence in front so a sound dropped on a frame is heard on that frame.
+    Writes <src>.wav next to it, returns its file name."""
     out = os.path.splitext(src)[0] + ".wav"
     det = subprocess.run(["ffmpeg", "-hide_banner", "-i", src, "-af", "volumedetect", "-f", "null", "-"],
                          capture_output=True, text=True).stderr
     m = re.search(r"max_volume: (-?[\d.]+) dB", det)
     gain = (peak_db - float(m.group(1))) if m else 0.0
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-af", f"volume={gain:.2f}dB", "-ar", "48000", out], check=True)
+    af = f"volume={gain:.2f}dB"
+    if trim:
+        af += ",silenceremove=start_periods=1:start_threshold=-30dB:start_silence=0.01"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-af", af, "-ar", "48000", out], check=True)
     return os.path.basename(out)
 
 
@@ -251,7 +256,7 @@ def sfx_for_cues(cues_path, sfx_dir, force=False):
         name = c["sfx"] + "_" + hashlib.md5(k.encode()).hexdigest()[:8] + ".mp3"
         print(f"sfx  {k!r:60.60} -> {name}")
         sfx_one(prompt, os.path.join(sfx_dir, name), dur)
-        manifest[k] = _peak_normalize(os.path.join(sfx_dir, name))
+        manifest[k] = _peak_normalize(os.path.join(sfx_dir, name), trim=dur <= 5.0)     # long ambience keeps its fade-in
         with open(man_path, "w") as f:
             json.dump(manifest, f, indent=1, ensure_ascii=False)
     print(f"{len(manifest)} sounds in {sfx_dir}")

@@ -13,7 +13,8 @@ What it does (all measured choices for this format, change with flags if needed)
 - voice: optional, so a cut can be checked before the narration exists;
 - music: optional, ducked under the voice with a sidechain compressor; use only tracks you own or
   that are licensed for YouTube (a claimed song can block a Short over 1 minute worldwide);
-- loudness: -14 LUFS integrated, true peak <= -1.5 dBTP (what YouTube normalises to).
+- loudness: -14 LUFS integrated, true peak <= -1.5 dBTP (what YouTube normalises to). The mix is measured
+  first, then gets one constant gain and a limiter, so the balance between voice, sounds and music stays as set.
 """
 from __future__ import annotations
 
@@ -157,6 +158,16 @@ def probe(path, entry):
                           capture_output=True, text=True).stdout.strip()
 
 
+def to_stereo(path):
+    """Filter prefix that brings an input to 48 kHz stereo at an unchanged level. ffmpeg's default mono-to-stereo
+    upmix drops 3 dB, which would leave a mono voice.wav 3 dB under the stereo sounds and music."""
+    ch = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels",
+                         "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
+    if ch == "1":
+        return f"aresample={SR},pan=stereo|c0=c0|c1=c0"
+    return f"aresample={SR},aformat=channel_layouts=stereo"
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -210,11 +221,11 @@ def main():
     # SFX
     voice_in = ["-i", a.voice] if a.voice else ["-f", "lavfi", "-t", f"{total:.3f}", "-i", f"anullsrc=r={SR}:cl=stereo"]
     inputs = ["-i", a.video, "-i", caps, *voice_in]
-    fc = []
     look = "" if a.no_look else "vignette=angle=0.28," + ("noise=alls=2:allf=t," if a.grain else "")
-    fc.append(f"[0:v]{look}tpad=stop_mode=clone:stop_duration=5,trim=duration={total:.3f}[base]")
-    fc.append("[base][1:v]overlay=format=auto[v]")
-    fc.append(f"[2:a]aresample={SR},aformat=channel_layouts=stereo,apad=whole_dur={total:.3f}[voice]")
+    vfc = [f"[0:v]{look}tpad=stop_mode=clone:stop_duration=5,trim=duration={total:.3f}[base]",
+           "[base][1:v]overlay=format=auto[v]"]
+    voice_fmt = to_stereo(a.voice) if a.voice else f"aresample={SR},aformat=channel_layouts=stereo"
+    fc = [f"[2:a]{voice_fmt},apad=whole_dur={total:.3f}[voice]"]      # audio chains only
     mix = ["[voice]"]
     k = 3
     if a.sfx and os.path.exists(a.sfx):
@@ -236,7 +247,7 @@ def main():
             inputs += ["-i", src]
             ms = int(max(0, c["t"]) * 1000)
             gain = a.sfx_db + float(c.get("gain", 0))
-            fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo,volume={gain}dB,adelay={ms}|{ms}[s{j}]")
+            fc.append(f"[{k}:a]{to_stereo(src)},volume={gain}dB,adelay={ms}|{ms}[s{j}]")
             mix.append(f"[s{j}]")
             k += 1
     if a.music:
@@ -247,7 +258,7 @@ def main():
         if mlen < total - 0.5:
             print(f"note: music ({mlen:.1f}s) is shorter than the video ({total:.1f}s); it fades out early. "
                   f"Generate it with --seconds {int(total) + 4} for a full bed.")
-        fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo,volume={a.music_db}dB,atrim=duration={end:.3f},"
+        fc.append(f"[{k}:a]{to_stereo(a.music)},volume={a.music_db}dB,atrim=duration={end:.3f},"
                   f"afade=t=out:st={max(0, end - 1.5):.3f}:d=1.5,apad=whole_dur={total:.3f}[mus]")
         fc.append("[voice]asplit=2[voice1][vsc]")
         mix[0] = "[voice1]"
@@ -258,11 +269,24 @@ def main():
             fc.append("[vsc]anullsink")
             mix.append("[mus]")
         k += 1
-    fc.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=first,loudnorm=I={a.lufs if a.lufs is not None else (-14 if a.voice else -20)}:TP=-2:LRA=11,alimiter=limit=0.84:level=disabled[a]")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]",
+    fc.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=first[pre]")
+    # Loudness in two passes: measure the mix, then one constant gain to the target and a limiter for the peaks.
+    # (Single-pass loudnorm changes its gain along the film: measured 2 dB of drift under narration and 4 dB in a
+    # cut without a voice; it also missed the target by up to 0.9 LU and left the audio at 96 kHz.)
+    target = a.lufs if a.lufs is not None else (-14 if a.voice else -20)
+    det = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", *inputs, "-filter_complex", ";".join(fc) + ";[pre]ebur128[m]",
+                          "-map", "[m]", "-t", f"{total:.3f}", "-f", "null", "-"], capture_output=True, text=True).stderr
+    got = re.findall(r"I:\s+(-?[\d.]+) LUFS", det)
+    if not got:
+        raise SystemExit("could not measure the loudness of the mix:\n" + det[-800:])
+    measured = float(got[-1])
+    gain = target - measured if measured > -60 else 0.0      # nothing audible to normalise: leave it alone
+    # the limiter runs at 4x the sample rate with a -2 dBFS ceiling: the encoded AAC then stays under -1.5 dBTP
+    fc.append(f"[pre]volume={gain:.2f}dB,aresample={4 * SR},alimiter=limit=0.79:level=disabled,aresample={SR}[a]")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(vfc + fc), "-map", "[v]", "-map", "[a]",
                     "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30",
-                    "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-t", f"{total:.3f}", a.out], check=True)
-    print(f"done: {a.out}  ({total:.1f}s, {len(chunks)} captions)")
+                    "-c:a", "aac", "-b:a", "256k", "-ar", str(SR), "-movflags", "+faststart", "-t", f"{total:.3f}", a.out], check=True)
+    print(f"done: {a.out}  ({total:.1f}s, {len(chunks)} captions, mix {measured:.1f} LUFS {gain:+.1f} dB -> {target:g} LUFS)")
 
 
 if __name__ == "__main__":
