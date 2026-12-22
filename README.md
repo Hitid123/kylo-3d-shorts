@@ -2,24 +2,28 @@
 
 A free Claude Code plugin that makes vertical 3D Shorts in the "How a hole becomes a bunker" style — the cross-section build format that took channels like You Made It and From The Ground Up from zero to tens of millions of views in weeks — in **real Blender on your own computer**. No AI video generator, no subscription.
 
+Two more looks are built in: a realistic "What happens if you…" explainer with X-ray anatomy, and **cartoon 3D** (new in v1.4): "Never do X" tips with black ink outlines, hand-drawn textures, a red cross for the wrong way and a green check for the right one.
+
 You give Claude an idea. It writes the script with the proven formula, voices it with ElevenLabs, builds and animates the scene in Blender — with a little person who digs, gets scared, climbs down and goes to bed — renders it, then adds ElevenLabs sound effects on every action, ElevenLabs background music, captions and loudness. Out comes an upload-ready 1080×1920 mp4.
 
 ```
 /kylo-3d-shorts:3d-short How a hole in the backyard becomes a swimming pool
+/kylo-3d-shorts:3d-short Never charge your phone under your pillow, cartoon look
 ```
 
 ## What's inside
-- **Script formulas** that work for this niche: the build chain ("If you… / But… / So you… / Congratulations…"), "How you invented X", and the "What happens if you…" explainer — with length and pacing targets.
+- **Script formulas** that work for this niche: the build chain ("If you… / But… / So you… / Congratulations…"), "How you invented X", the "What happens if you…" explainer and the "Never do X" tip — with length and pacing targets.
 - **`s3d` Blender library**: photo-scanned soil strata (topsoil, soil, clay, rock) with stones and roots, 3D grass, HDRI sky, textured backyard; animated digging that keeps grass/stones/roots consistent; drop/pop/slide/grow animations with sound cues; labels; eased dolly camera with soft depth of field.
 - **`human` characters**: rigged little people (outfits, faces, blinking) with walk, dig, jump, climb, cough, cheer, scared, lie-down and 25+ poses.
 - **`mh` realistic people** for "what if" explainers (MPFB / MakeHuman, CC0): facial expressions, hands that land on the nose/throat of the actual body, lying down, an X-ray glass twin with anatomy inside.
+- **`toon` cartoon look** (v1.4): ink outlines of the same width in every shot, two-tone paint, textures drawn in code (boards, tiles, wallpaper, your own), soft-bodied animals with swapping eyes, one drifting camera per shot, cross / check badges, callouts with arrows. Nothing to download, and a draft renders in minutes.
 - **ElevenLabs**: narration with exact word timings, one generated sound per on-screen action, instrumental music (`scripts/eleven.py`).
 - **Poly Haven importer**: real CC0 models, textures and HDRIs, cached locally.
-- **Assembly**: 1–3-word captions on the spoken words, sounds on their frames, music ducked under the voice, −14 LUFS.
+- **Assembly**: 1–3-word captions on the spoken words (three styles), sounds on their frames, music ducked under the voice, −14 LUFS.
 - **People that move like people** (v1.3): hand gestures are keyed as targets and solved on every frame with ease-in/out, wind-ups and settles; hands that hold each other stay together; breathing, sway and blinks keep holds alive; fast jerky moves are reported before the render.
 - **QA before you waste a render**: missing textures, arms through heads, twisted wrists and black/magenta frames are caught automatically (`s3d.qa_gate`, `Person.check`, `qa.py`) with frame numbers and a contact sheet.
 - **Reference measurer**: shot lengths, cut rate, palette, loudness, words/s of any short — yours vs. the reference.
-- Three complete examples: `skills/3d-short/examples/bunker` (build + little person), `examples/pool` (build) and `examples/whatif` ("What happens if you hold in a sneeze?" — realistic person, X-ray, hospital).
+- Four complete examples: `skills/3d-short/examples/bunker` (build + little person), `examples/pool` (build), `examples/whatif` ("What happens if you hold in a sneeze?" — realistic person, X-ray, hospital) and `examples/pillow` ("Never charge your phone under your pillow" — cartoon).
 
 ## Install (Claude Code)
 ```
@@ -46,6 +50,6 @@ Claude desktop/web: upload the plugin zip under Customize → Plugins. Rendering
 - Only use music you own, generated on a paid ElevenLabs plan, or cleared for YouTube.
 
 ## Licence
-MIT. Montserrat font: SIL OFL 1.1. Poly Haven assets: CC0. ElevenLabs output: per your ElevenLabs plan.
+MIT. Montserrat and Fredoka fonts: SIL OFL 1.1. Poly Haven assets: CC0. ElevenLabs output: per your ElevenLabs plan.
 
 Made by [@kyloai](https://t.me/kyloai).

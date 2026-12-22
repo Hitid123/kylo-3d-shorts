@@ -8,6 +8,8 @@ import s3d, assets, human                # assets = Poly Haven CC0 models/textur
 B = s3d.load_beats("beats.json")
 s3d.new_short(seconds=40)                # wipes the file: 1080x1920, 30 fps, EEVEE raytraced, AgX, HDRI sky + sun + fill
 ```
+**Cartoon look:** start with `toon.new_toon()` and take paint, shapes, shots and badges from `toon.py` instead (API in `style-toon.md`); the animation calls, `marker`, `when`, `preview_still` and `render_mp4` below stay the same.
+
 With the Blender MCP connected you can run the same code live through `execute_blender_code` (add the scripts folder to `sys.path` first) and use `look` to check it.
 
 ## Coordinates
@@ -60,6 +62,7 @@ With the Blender MCP connected you can run the same code live through `execute_b
 
 ## Performance
 - EEVEE at 1080×1920: ~2–2.7 s/frame on Apple Silicon (M5, measured) with the full world (grass, textures, raytracing); a 30–40 s short renders in ~30–55 min. Drafts at `half` with 16 samples run ~1 s/frame. Render time costs no Claude usage.
+- The cartoon look (`toon.py`) is lighter: ~0.2–0.3 s/frame at `half`, ~0.5–1 s/frame at full size (same M5, measured on the 26 s `examples/pillow`; the higher numbers with other programs on the GPU).
 - `s3d.when(B, i, "word")` prints a WARNING when the word is not in beat i (it then falls back to the beat start) — read the build log.
 - Textures are 2k and cached after the first build; the lawn is ~60k blades built with numpy in under a second.
 - Many `dig()` booleans or high-poly scans slow everything; keep imported models at 1k textures and < 200k faces.
