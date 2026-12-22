@@ -7,6 +7,7 @@ Numbers below come from public channel pages (Nov 2026) and a frame-by-frame ana
 | Build chain ("How X becomes Y") | 60–78 s | 150–200 | How a Hole Becomes a Bunker · How a Cave Becomes a Home · How a Tree Becomes a Treehouse |
 | "How you invented X" | 32–51 s | 85–135 | How you invented the door · How you invented air conditioning |
 | What if / explainer (realistic, ZackD-like) | 25–40 s | 70–110 | What happens if you hold in a sneeze · What if you never blinked |
+| Never do X (cartoon tip) | 20–45 s | 50–110 | Never charge your phone under your pillow · Never put ice on a burn |
 
 Speech rate: ~2.6–2.8 words per second, calm and even (ZackD median measured at 2.77 w/s). One beat ≈ one sentence ≈ 2–5 s.
 
@@ -83,7 +84,33 @@ Rules:
 - Body horror is fine, gore is not: show anatomy schematically (X-ray, glowing tissue), never wounds.
 - Idea bank: hold in a sneeze / a burp; swallow gum / a magnet / a fly; never blink; crack your knuckles; drink too much water; stop sleeping; get stung by [animal]; fall into [place]; what if the Moon disappeared / the Earth stopped spinning (use the X-ray language for planets: cutaway of the Earth).
 
+## 4. "Never do X" (cartoon look)
+
+```
+Never [something people really do].                           <- hook: the mistake is on screen from frame 1, the red cross lands on the last word
+[What goes on there], and [why that is a problem].            <- the reason, shown from close up
+[Where it gets stuck / what it does inside].                  <- look inside: a cut-open object, an arrow
+So [it gets worse], and [the worst thing that really happens]. <- the peak: the hero panics
+[The right way] instead.                                      <- the fix, the green check lands on "instead"
+[One calm line: everybody is fine.]                           <- the picture of the first frame again, so it loops
+```
+Example (`examples/pillow`, facts from Apple's iPhone safety page and fire-service advice on charging):
+```
+Never charge your phone under your pillow.
+It gets warm while it charges, and that heat needs a way out.
+Under a pillow, it has nowhere to go.
+So the phone keeps getting hotter, and an overheated battery can catch fire.
+Put it on a hard, flat table instead.
+The heat drifts away, and everybody sleeps.
+```
+Rules:
+- 5–8 beats, 50–110 words. One mistake, one reason, one fix. (Channels of this look also run 1.5–3 minutes; go that long only if every step brings a new picture.)
+- The mistake has to be common ("wait, I do that") and visible in one picture. If it needs explaining, it isn't a hook.
+- These shorts tell people what to do with their health, pets, fire and food: check the rule, the reason and the fix against an official source (manufacturer, fire service, vets, doctors) and keep the link. Say what *can* happen; no invented numbers, no scare beyond the source.
+- Give the danger to the hero as a feeling, never as an injury, and let it end well.
+- Idea bank (check each one): water on burning oil; metal in a microwave; ice on a burn; a cotton swab deep in the ear; a wet phone on a heater; a space heater in a power strip; a dog in a parked car; chocolate for a dog; lilies in a house with a cat; bleach mixed with another cleaner.
+
 ## Titles
-- Put the transformation in the title: "How a [start] Becomes a [end]" / "How you invented [X]" / "What happens if you [X]".
+- Put the transformation in the title: "How a [start] Becomes a [end]" / "How you invented [X]" / "What happens if you [X]" / "Never [do X] [here / like this]".
 - 3–7 words, no clickbait the video doesn't deliver, no "AI" in the title.
 - First frame = the start state already interesting (hole already dug, cave already dark) — no logo, no intro.

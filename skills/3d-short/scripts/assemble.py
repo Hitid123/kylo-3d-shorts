@@ -6,8 +6,8 @@
 
 What it does (all measured choices for this format, change with flags if needed):
 - captions: 1-3 words per chunk, white heavy sans with a thick black outline, centred at 62 % height
-  (inside the Shorts safe zone), switch exactly on the spoken word;
-- look: subtle vignette (no animated grain by default: it reads as flicker on phones; --grain to add it);
+  (inside the Shorts safe zone), switch exactly on the spoken word; --style explainer and --style toon have their own;
+- look: subtle vignette, none in --style toon (no animated grain by default: it reads as flicker on phones; --grain to add it);
 - SFX: dropped on the frames recorded by s3d.py (render.sfx.json). With --sfx-lib (made by `eleven.py sfx`)
   every cue uses its ElevenLabs sound; cues without one fall back to a small built-in synth;
 - voice: optional, so a cut can be checked before the narration exists;
@@ -31,6 +31,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, "..", "assets", "fonts", "Montserrat-Variable.ttf")
+TOON_FONT = os.path.join(HERE, "..", "assets", "fonts", "Fredoka-Bold.ttf")
+KEYWORDS = "never don't not no stop wrong always instead"             # painted yellow in --style toon
 SR = 48000
 
 
@@ -76,6 +78,8 @@ def synth_sfx(kind, seed=1):
         x = _noise(n, seed) * _env(n, 0.001, 0.09 if kind == "crunch" else 0.04)
         x = x - _lp(x, 0.1)  # high-passed crackle
         x += 0.5 * np.sin(2 * np.pi * 70 * t) * _env(n, 0.001, 0.1)
+    elif kind == "ding":
+        x = sum(g * np.sin(2 * np.pi * f * t) * _env(n, 0.002, d) for f, g, d in ((1319, 1.0, 0.22), (2637, 0.4, 0.12), (3951, 0.15, 0.06)))
     elif kind == "dig":
         x = np.zeros(n)
         for k in range(3):
@@ -100,14 +104,15 @@ def write_wav(path, x):
 
 
 # ---------------------------------------------------------------- captions
-def chunk_words(words, max_words=3, max_gap=0.25):
+def chunk_words(words, max_words=3, max_gap=0.25, max_chars=None):
     chunks, cur = [], []
     for i, w in enumerate(words):
         cur.append(w)
         nxt = words[i + 1] if i + 1 < len(words) else None
         punct = re.search(r"[.,!?;:—]$", w["w"])
         gap = (nxt["s"] - w["e"]) if nxt else 9
-        if len(cur) >= max_words or punct or gap > max_gap or not nxt:
+        full = max_chars and nxt and len(" ".join(x["w"] for x in cur + [nxt])) > max_chars
+        if len(cur) >= max_words or punct or gap > max_gap or not nxt or full:
             chunks.append(cur)
             cur = []
     out = []
@@ -151,6 +156,41 @@ def caption_png(text, path, W, H, case="lower", y_frac=0.62, size_frac=0.08):
     img.save(path)
 
 
+def _bare(word):
+    """A word as a key: lower case, straight apostrophe, no punctuation around it."""
+    return re.sub(r"^\W+|\W+$", "", word.lower().replace("\u2019", "'"))
+
+
+def _toon_font(text, size):
+    """Fredoka; Montserrat when the text has letters Fredoka can't draw (Cyrillic, Polish...)."""
+    font = ImageFont.truetype(TOON_FONT, size)
+    box = bytes(font.getmask("\uffff"))                    # what a missing letter looks like
+    if any(bytes(font.getmask(c)) == box for c in text if not c.isspace()):
+        font = ImageFont.truetype(FONT, int(size * 0.86))  # its letters are wider
+        font.set_variation_by_name("ExtraBold")
+    return font
+
+
+def toon_caption(text, path, W, H, case="lower", y_frac=0.72, size_frac=0.104, hot=(), grow=1.0):
+    """Cartoon captions: fat round letters, ink outline, key words (`hot`) in yellow. grow < 1 = a frame of the pop-in."""
+    words = [re.sub(r"[.,!?;:]+$", "", w) for w in text.split()]
+    words = [(w.lower() if case == "lower" else w.upper() if case == "upper" else w, _bare(w) in hot) for w in words]
+    line, size = " ".join(w for w, _ in words), int(W * size_frac)
+    while _toon_font(line, size).getlength(line) > W * 0.86 and size > 30:
+        size -= 4
+    font = _toon_font(line, int(size * grow))
+    stroke, x0 = max(4, round(font.size * 0.12)), (W - font.getlength(line)) / 2
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for edge in (stroke, 0):                               # all the ink first, so no word covers its neighbour
+        x = x0
+        for w, key in words:
+            color = (36, 26, 28, 255) if edge else (255, 201, 60, 255) if key else (255, 255, 255, 255)
+            d.text((x, H * y_frac), w, font=font, fill=color, stroke_width=edge, stroke_fill=color, anchor="ls")
+            x += font.getlength(w + " ")
+    img.save(path)
+
+
 def probe(path, entry):
     return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0" if entry != "duration" else "v:0", "-show_entries",
                            f"stream={entry}" if entry != "duration" else "format=duration", "-of", "csv=p=0", path],
@@ -173,11 +213,14 @@ def main():
     ap.add_argument("--sfx-db", type=float, default=-10.0)
     ap.add_argument("--out", default="final.mp4")
     ap.add_argument("--case", default=None, help="lower | upper | as-is (default depends on --style)")
-    ap.add_argument("--style", default="bold", choices=["bold", "explainer"],
+    ap.add_argument("--style", default="bold", choices=["bold", "explainer", "toon"],
                     help="bold: big centred 1-3 word captions (cutaway builds); explainer: small white sentence-case "
-                         "lines low in the frame, up to 4 words (realistic 'what if' explainers)")
+                         "lines low in the frame, up to 4 words (realistic 'what if' explainers); toon: 1-2 big round "
+                         "words that pop in, key words in yellow, no vignette (cartoon look)")
+    ap.add_argument("--hot", default="", help="--style toon: more words to paint yellow, comma separated: --hot 'pillow,fire'")
     ap.add_argument("--no-look", action="store_true")
     a = ap.parse_args()
+    a.no_look = a.no_look or a.style == "toon"             # flat colours stay exactly as painted
 
     W, H = map(int, probe(a.video, "width,height").split(","))
     vdur = float(probe(a.video, "duration"))
@@ -186,18 +229,28 @@ def main():
 
     # captions -> one RGBA overlay track
     style = {"bold": dict(max_words=3, y_frac=0.62, size_frac=0.08, case="lower"),
-             "explainer": dict(max_words=4, y_frac=0.80, size_frac=0.056, case="as-is")}[a.style]
+             "explainer": dict(max_words=4, y_frac=0.80, size_frac=0.056, case="as-is"),
+             "toon": dict(max_words=2, y_frac=0.72, size_frac=0.104, case="lower", max_chars=14)}[a.style]
     case = a.case or style["case"]
-    chunks = [] if a.no_captions else chunk_words(words, max_words=style["max_words"])
+    chunks = [] if a.no_captions else chunk_words(words, max_words=style["max_words"], max_chars=style.get("max_chars"))
+    hot = {_bare(w) for w in KEYWORDS.split() + a.hot.split(",") if w.strip()}
     blank = os.path.join(tmp, "blank.png")
     Image.new("RGBA", (W, H), (0, 0, 0, 0)).save(blank)
     lines, t = [], 0.0
     for i, c in enumerate(chunks):
         if c["s"] > t + 0.01:
             lines += [f"file '{blank}'", f"duration {c['s'] - t:.3f}"]
-        p = os.path.join(tmp, f"c{i:04d}.png")
-        caption_png(c["text"], p, W, H, case, y_frac=style["y_frac"], size_frac=style["size_frac"])
-        lines += [f"file '{p}'", f"duration {c['e'] - c['s']:.3f}"]
+        p, left = os.path.join(tmp, f"c{i:04d}.png"), c["e"] - c["s"]
+        if a.style == "toon":
+            for k, grow in enumerate((0.86, 0.95)):        # pops in: two frames below full size
+                small = os.path.join(tmp, f"c{i:04d}_{k}.png")
+                toon_caption(c["text"], small, W, H, case, style["y_frac"], style["size_frac"], hot, grow)
+                lines += [f"file '{small}'", f"duration {1 / 30:.3f}"]
+                left -= round(1 / 30, 3)
+            toon_caption(c["text"], p, W, H, case, style["y_frac"], style["size_frac"], hot)
+        else:
+            caption_png(c["text"], p, W, H, case, y_frac=style["y_frac"], size_frac=style["size_frac"])
+        lines += [f"file '{p}'", f"duration {left:.3f}"]
         t = c["e"]
     total = max(vdur, t + 0.3)
     lines += [f"file '{blank}'", f"duration {max(0.1, total - t):.3f}", f"file '{blank}'"]
